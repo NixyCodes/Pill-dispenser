@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Pill Dispenser</title>
+  <style>
+    :root {
+      --bg:       #0d1117;
+      --card:     #161b22;
+      --border:   #30363d;
+      --text:     #e6edf3;
+      --muted:    #8b949e;
+      --idle:     #3fb950;
+      --disp:     #58a6ff;
+      --missed:   #f85149;
+      --accent:   #58a6ff;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 0 20px;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 600; }
+    header .pill-icon { font-size: 1.5rem; }
+
+    /* ── BANNERS ── */
+    .banner {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      margin-bottom: 14px;
+      font-size: 0.95rem;
+    }
+    #banner-offline {
+      background: #21262d;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    #banner-missed {
+      background: rgba(248, 81, 73, 0.15);
+      border: 1px solid var(--missed);
+      color: var(--missed);
+      animation: pulse-border 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse-border {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(248,81,73,0); }
+      50%       { box-shadow: 0 0 0 4px rgba(248,81,73,0.25); }
+    }
+
+    /* ── STATUS CARD ── */
+    #status-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    #status-dot {
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--muted);
+      transition: background 0.3s;
+    }
+    #status-dot.idle     { background: var(--idle); }
+    #status-dot.disp     { background: var(--disp); animation: blink 0.8s step-end infinite; }
+    #status-dot.missed   { background: var(--missed); animation: blink 1.2s step-end infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    #status-label {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    #status-label.idle   { color: var(--idle); }
+    #status-label.disp   { color: var(--disp); }
+    #status-label.missed { color: var(--missed); }
+
+    /* ── INFO GRID ── */
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .info-tile {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .info-tile .label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .info-tile .value {
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+
+    /* ── COUNTDOWN ── */
+    #countdown-wrap {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    #countdown-wrap .label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    #countdown-track {
+      background: #21262d;
+      border-radius: 99px;
+      height: 10px;
+      overflow: hidden;
+    }
+    #countdown-fill {
+      height: 100%;
+      background: var(--disp);
+      border-radius: 99px;
+      transition: width 0.9s linear;
+      width: 100%;
+    }
+
+    /* ── ALARMS SECTION ── */
+    .section-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-bottom: 10px;
+      font-weight: 600;
+    }
+    .alarm-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+    }
+    .alarm-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .alarm-index {
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      min-width: 50px;
+    }
+    .alarm-time { font-size: 1.1rem; font-weight: 600; }
+    .alarm-comp { color: var(--muted); font-size: 0.85rem; flex: 1; margin-left: 10px; }
+    .btn-edit {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--accent);
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      transition: background 0.15s;
+    }
+    .btn-edit:hover { background: rgba(88,166,255,0.1); }
+
+    /* ── EDIT FORM ── */
+    .alarm-edit-form { display: none; margin-top: 12px; }
+    .edit-fields {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .edit-fields label { font-size: 0.75rem; color: var(--muted); }
+    .edit-fields input,
+    .edit-fields select {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.9rem;
+      width: 70px;
+    }
+    .edit-fields select { width: auto; }
+    .edit-actions { margin-top: 10px; display: flex; gap: 8px; }
+    .btn-save {
+      background: var(--accent);
+      color: #0d1117;
+      border: none;
+      padding: 6px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    .btn-cancel {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .save-feedback {
+      font-size: 0.8rem;
+      color: var(--idle);
+      margin-left: 8px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    /* ── NOTIF BAR ── */
+    #notif-bar {
+      background: rgba(88,166,255,0.08);
+      border: 1px solid rgba(88,166,255,0.25);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    #notif-bar button {
+      background: var(--accent);
+      color: #0d1117;
+      border: none;
+      padding: 4px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    footer {
+      margin-top: 24px;
+      text-align: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 400px) {
+      .alarm-comp { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="pill-icon">💊</span>
+  <h1>Smart Pill Dispenser</h1>
+</header>
+
+<!-- Offline banner -->
+<div class="banner" id="banner-offline">
+  <span>⚠️</span>
+  <span>Device Offline — no update in over 1 minute</span>
+</div>
+
+<!-- Missed dose banner -->
+<div class="banner" id="banner-missed">
+  <span>🚨</span>
+  <span>MISSED DOSE — Please take your medication now!</span>
+</div>
+
+<!-- Notification prompt bar -->
+<div id="notif-bar">
+  <span>Enable browser notifications to get pill alerts</span>
+  <button id="btn-notif">Enable</button>
+</div>
+
+<!-- Status card -->
+<div id="status-card">
+  <div id="status-dot"></div>
+  <div id="status-label">--</div>
+</div>
+
+<!-- Info tiles -->
+<div class="info-grid">
+  <div class="info-tile">
+    <div class="label">Last Seen</div>
+    <div class="value" id="tile-lastseen">--:--:--</div>
+  </div>
+  <div class="info-tile">
+    <div class="label">Next Alarm</div>
+    <div class="value" id="tile-nextalarm">--</div>
+  </div>
+  <div class="info-tile">
+    <div class="label">Alert Active</div>
+    <div class="value" id="tile-alert">No</div>
+  </div>
+</div>
+
+<!-- Countdown bar (visible only when DISPENSING) -->
+<div id="countdown-wrap">
+  <div class="label">
+    <span>Take pill within:</span>
+    <span id="countdown-text">15s</span>
+  </div>
+  <div id="countdown-track">
+    <div id="countdown-fill"></div>
+  </div>
+</div>
+
+<!-- Alarms -->
+<div class="section-title">Scheduled Alarms</div>
+
+<div id="alarm-0" class="alarm-card"></div>
+<div id="alarm-1" class="alarm-card"></div>
+<div id="alarm-2" class="alarm-card"></div>
+
+<footer>Smart Pill Dispenser &nbsp;|&nbsp; Firebase Realtime</footer>
+
+<script type="module">
+// ============================================================
+//  FIREBASE CONFIG — replace with your project's values
+// ============================================================
+const firebaseConfig = {
+  apiKey:            "YOUR_FIREBASE_WEB_API_KEY",
+  authDomain:        "YOUR-PROJECT-ID.firebaseapp.com",
+  databaseURL:       "https://YOUR-PROJECT-ID-default-rtdb.firebaseio.com",
+  projectId:         "YOUR-PROJECT-ID",
+  storageBucket:     "YOUR-PROJECT-ID.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId:             "YOUR_APP_ID"
+};
+
+// ── Firebase SDK (v10, modular) ────────────────────────────
+import { initializeApp }
+  from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getDatabase, ref, onValue, set }
+  from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+
+const app = initializeApp(firebaseConfig);
+const db  = getDatabase(app);
+
+// ── State ──────────────────────────────────────────────────
+let prevState       = null;
+let countdownTimer  = null;
+let countdownVal    = 0;
+let lastSeenStr     = '';
+let lastSeenAt      = Date.now();  // client time when lastSeen last changed
+let alarmsCache     = {};          // last known alarms from Firebase
+
+// ── Notification permission ────────────────────────────────
+const notifBar  = document.getElementById('notif-bar');
+const btnNotif  = document.getElementById('btn-notif');
+
+function notifGranted() {
+  return typeof Notification !== 'undefined'
+      && Notification.permission === 'granted';
+}
+
+function updateNotifBar() {
+  if (typeof Notification === 'undefined') { notifBar.style.display = 'none'; return; }
+  if (notifGranted()) { notifBar.style.display = 'none'; return; }
+  if (Notification.permission === 'denied') {
+    notifBar.querySelector('span').textContent =
+      'Notifications blocked — enable in browser settings';
+    notifBar.querySelector('button').style.display = 'none';
+  }
+}
+
+btnNotif.addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') return;
+  await Notification.requestPermission();
+  updateNotifBar();
+});
+
+updateNotifBar();
+
+function sendNotification(title, body) {
+  if (!notifGranted()) return;
+  try {
+    new Notification(title, { body, icon: '' });
+  } catch (e) { /* browsers may block in some contexts */ }
+}
+
+// ── Countdown logic ────────────────────────────────────────
+function startCountdown(seconds) {
+  clearInterval(countdownTimer);
+  countdownVal = Math.max(0, seconds);
+  renderCountdown();
+  countdownTimer = setInterval(() => {
+    if (countdownVal > 0) {
+      countdownVal--;
+      renderCountdown();
+    } else {
+      clearInterval(countdownTimer);
+    }
+  }, 1000);
+}
+
+function stopCountdown() {
+  clearInterval(countdownTimer);
+  countdownVal = 0;
+  renderCountdown();
+}
+
+function renderCountdown() {
+  document.getElementById('countdown-text').textContent = countdownVal + 's';
+  const pct = (countdownVal / 15) * 100;
+  document.getElementById('countdown-fill').style.width = pct + '%';
+}
+
+// ── Status listener ────────────────────────────────────────
+onValue(ref(db, '/status'), (snap) => {
+  const s = snap.val();
+  if (!s) return;
+
+  // Offline detection: track when lastSeen string last changed
+  if (s.lastSeen !== lastSeenStr) {
+    lastSeenStr = s.lastSeen;
+    lastSeenAt  = Date.now();
+  }
+
+  updateStatusCard(s);
+  handleStateChange(s);
+});
+
+function updateStatusCard(s) {
+  const dot   = document.getElementById('status-dot');
+  const label = document.getElementById('status-label');
+  const state = (s.state || 'IDLE').toUpperCase();
+
+  dot.className   = '';
+  label.className = '';
+
+  if (state === 'IDLE') {
+    dot.classList.add('idle');
+    label.classList.add('idle');
+    label.textContent = 'IDLE';
+  } else if (state === 'DISPENSING') {
+    dot.classList.add('disp');
+    label.classList.add('disp');
+    label.textContent = 'DISPENSING';
+  } else if (state === 'MISSED') {
+    dot.classList.add('missed');
+    label.classList.add('missed');
+    label.textContent = 'MISSED DOSE';
+  } else {
+    label.textContent = state;
+  }
+
+  document.getElementById('tile-lastseen').textContent  = s.lastSeen  || '--';
+  document.getElementById('tile-nextalarm').textContent = s.nextAlarm || '--';
+  document.getElementById('tile-alert').textContent     = s.alertActive ? 'YES' : 'No';
+
+  // Countdown bar
+  const cdWrap = document.getElementById('countdown-wrap');
+  if (state === 'DISPENSING') {
+    cdWrap.style.display = 'block';
+    // Only re-seed if Firebase gives a countdown > our local counter
+    // (prevents jumping backward on stale updates)
+    if (s.countdown > countdownVal || countdownVal === 0) {
+      startCountdown(s.countdown);
+    }
+  } else {
+    cdWrap.style.display = 'none';
+    stopCountdown();
+  }
+
+  // MISSED banner
+  document.getElementById('banner-missed').style.display =
+    (state === 'MISSED') ? 'flex' : 'none';
+}
+
+function handleStateChange(s) {
+  const state = (s.state || 'IDLE').toUpperCase();
+  if (state === prevState) return;
+
+  if (state === 'DISPENSING') {
+    const comp = s.compartment || '?';
+    sendNotification(
+      'Time to take your pill!',
+      `Compartment ${comp} is open. You have 15 seconds.`
+    );
+  } else if (state === 'MISSED') {
+    sendNotification(
+      'MISSED DOSE',
+      'You missed your medication. Please take it now.'
+    );
+  }
+
+  prevState = state;
+}
+
+// ── Alarms listener ────────────────────────────────────────
+onValue(ref(db, '/alarms'), (snap) => {
+  const alarms = snap.val() || {};
+  alarmsCache  = alarms;
+  renderAlarms(alarms);
+});
+
+function renderAlarms(alarms) {
+  for (let i = 0; i < 3; i++) {
+    const a    = alarms[i] || { h: 0, m: 0, comp: 1 };
+    const card = document.getElementById(`alarm-${i}`);
+
+    const hStr = String(a.h).padStart(2, '0');
+    const mStr = String(a.m).padStart(2, '0');
+
+    card.innerHTML = `
+      <div class="alarm-row" id="alarm-${i}-display">
+        <span class="alarm-index">Alarm ${i + 1}</span>
+        <span class="alarm-time">${hStr}:${mStr}</span>
+        <span class="alarm-comp">Compartment ${a.comp}</span>
+        <button class="btn-edit" data-idx="${i}">Edit</button>
+      </div>
+      <div class="alarm-edit-form" id="alarm-${i}-form">
+        <div class="edit-fields">
+          <div>
+            <label>Hour</label><br>
+            <input type="number" id="f-${i}-h" min="0" max="23" value="${a.h}">
+          </div>
+          <div>
+            <label>Min</label><br>
+            <input type="number" id="f-${i}-m" min="0" max="59" value="${a.m}">
+          </div>
+          <div>
+            <label>Compartment</label><br>
+            <select id="f-${i}-comp">
+              <option value="1" ${a.comp == 1 ? 'selected' : ''}>1</option>
+              <option value="2" ${a.comp == 2 ? 'selected' : ''}>2</option>
+              <option value="3" ${a.comp == 3 ? 'selected' : ''}>3</option>
+            </select>
+          </div>
+        </div>
+        <div class="edit-actions">
+          <button class="btn-save"   data-idx="${i}">Save</button>
+          <button class="btn-cancel" data-idx="${i}">Cancel</button>
+          <span class="save-feedback" id="fb-${i}">Saved!</span>
+        </div>
+      </div>
+    `;
+  }
+
+  // Attach listeners after render
+  document.querySelectorAll('.btn-edit').forEach(btn => {
+    btn.addEventListener('click', () => openEdit(parseInt(btn.dataset.idx)));
+  });
+  document.querySelectorAll('.btn-save').forEach(btn => {
+    btn.addEventListener('click', () => saveAlarm(parseInt(btn.dataset.idx)));
+  });
+  document.querySelectorAll('.btn-cancel').forEach(btn => {
+    btn.addEventListener('click', () => closeEdit(parseInt(btn.dataset.idx)));
+  });
+}
+
+function openEdit(idx) {
+  document.getElementById(`alarm-${idx}-form`).style.display = 'block';
+  document.querySelector(`#alarm-${idx} .btn-edit`).style.display = 'none';
+}
+
+function closeEdit(idx) {
+  document.getElementById(`alarm-${idx}-form`).style.display = 'none';
+  document.querySelector(`#alarm-${idx} .btn-edit`).style.display = '';
+}
+
+async function saveAlarm(idx) {
+  const h    = parseInt(document.getElementById(`f-${idx}-h`).value);
+  const m    = parseInt(document.getElementById(`f-${idx}-m`).value);
+  const comp = parseInt(document.getElementById(`f-${idx}-comp`).value);
+
+  if (isNaN(h) || h < 0 || h > 23 || isNaN(m) || m < 0 || m > 59) {
+    alert('Invalid time. Hour 0-23, Minute 0-59.');
+    return;
+  }
+
+  try {
+    await set(ref(db, `/alarms/${idx}`), { h, m, comp });
+    const fb = document.getElementById(`fb-${idx}`);
+    fb.style.opacity = '1';
+    setTimeout(() => { fb.style.opacity = '0'; closeEdit(idx); }, 1500);
+  } catch (err) {
+    alert('Save failed: ' + err.message);
+  }
+}
+
+// ── Offline detection — check every 5s ────────────────────
+setInterval(() => {
+  const offline = Date.now() - lastSeenAt > 90000;
+  document.getElementById('banner-offline').style.display =
+    (offline && lastSeenStr !== '') ? 'flex' : 'none';
+}, 5000);
+
+</script>
+</body>
+</html>
